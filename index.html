@@ -3775,6 +3775,36 @@
     });
     return out;
   }
+  // "Fix capital letters": john smith → John Smith, acme ventures → Acme Ventures, ceo → CEO, n/a → empty.
+  // Words that already have a capital (iOS, SK hynix, ICONIQ) and words with digits (a16z) are left alone.
+  const ACRO = new Set(['ceo', 'cto', 'cfo', 'coo', 'cmo', 'cpo', 'cro', 'gp', 'lp', 'md', 'vp', 'svp', 'evp', 'ai', 'ml', 'vc', 'pr', 'hr', 'it', 'ux', 'ui', 'r&d', 'b2b', 'saas', 'usa', 'us', 'uk']);
+  const SMALL = new Set(['a', 'an', 'and', 'at', 'by', 'for', 'in', 'of', 'on', 'or', 'the', 'to', 'with', '&', '+', 'de', 'da', 'van', 'von', 'der', 'del', 'la', 'le', 'bin', 'al']);
+  const EMPTYISH = /^(n\/?a|none|null|-+|—|\.)$/i;
+  function capWord(w, i, mode) {
+    if (!w || /[A-Z]/.test(w) || /\d/.test(w)) return w;                       // has a capital or a digit: keep as typed
+    const low = w.toLowerCase();
+    if (mode !== 'name' && ACRO.has(low.replace(/[.,:;]$/, ''))) return w.toUpperCase();
+    if (i > 0 && SMALL.has(low)) return w;
+    if (mode === 'company' && /\.[a-z]{2,}(\/|$)/.test(w)) return w.charAt(0).toUpperCase() + w.slice(1);   // web address as a name
+    return w.replace(/(^|[-'’])([a-zà-ÿ])/g, (m, a, c) => a + c.toUpperCase());
+  }
+  function fixText(v, mode) {
+    v = String(v || '').trim().replace(/\s+/g, ' ');
+    if (EMPTYISH.test(v)) return '';
+    if (mode === 'company' && !/^[a-z]/.test(v) && !/\s(ventures|capital|partners|vc|labs|fund|group|holdings)\b/.test(v)) return v;   // only fix what needs it
+    if (mode === 'title' && !/(^|\s)[a-z]/.test(v)) return v;
+    if (mode === 'name' && v === v.toUpperCase() && v.length > 3) v = v.toLowerCase();               // JOHN SMITH → John Smith
+    return v.split(' ').map((w, i) => {
+      if (mode === 'company' && i > 0 && !/^(ventures|capital|partners|vc|labs|fund|group|holdings)$/.test(w)) return w;
+      return capWord(w, i, mode);
+    }).join(' ');
+  }
+  function fixCaps(o) {
+    if (o.name) o.name = fixText(o.name, 'name');
+    if (o.company) o.company = fixText(o.company, 'company');
+    if (o.title) o.title = fixText(o.title, 'title');
+    ['company', 'title', 'name'].forEach(k => { if (k in o && !o[k]) delete o[k]; });
+  }
   const NOT_GOING = /declin|reject|wait ?list|pending|invited|not ?going|not ?attending|cancel|refund|transferred|deleted|deactivated|unpaid|abandon/i;
   const normName = s => String(s || '').trim().replace(/\s+/g, ' ').toLowerCase();
   const KEY_LABEL = { name: 'Name', _first: 'First name', _last: 'Last name', title: 'Job title', company: 'Company', role: 'Category', access: 'Access tier',
@@ -3786,8 +3816,12 @@
     const rows = parseDelimited(text);
     const res = { list: [], keys: [], mapping: [], platform: '', rows: 0, skippedStatus: 0, dupes: 0, existing: 0, hasStatus: false, hasQR: false };
     if (!rows.length) return res;
-    const head = rows[0];
-    let keys = mapHeaders(head), data = rows.slice(1);
+    // the column names may sit below a title row or two ("Updated 11/30", blank rows…)
+    let hi = 0;
+    for (let i = 0; i < Math.min(rows.length, 15); i++) { if (mapHeaders(rows[i]).some(k => k === 'name' || k === '_first' || k === '_last')) { hi = i; break; } }
+    const head = rows[hi];
+    let keys = mapHeaders(head), data = rows.slice(hi + 1);
+    res.skippedTop = hi;
     res.auto = keys.slice();
     if (opt.keys && opt.keys.length === head.length) keys = opt.keys.slice();   // the person's own column choices
     if (!keys.some(k => k === 'name' || k === '_first' || k === '_last') && !(opt.keys && opt.keys.length === head.length)) { keys = ['name', 'title', 'company', 'role', 'access']; data = rows; }
@@ -3810,6 +3844,7 @@
         if (k === '_first') fn = v; else if (k === '_last') ln = v; else o[k] = v;
       });
       if (!o.name && (fn || ln)) o.name = (fn + ' ' + ln).trim();
+      if (opt.fixCaps !== false) fixCaps(o);
       if (!o.name && !o.company && !o.title) return;
       if (onlyGoing && o._status && NOT_GOING.test(o._status)) { res.skippedStatus++; return; }
       const key = (o.email || '').toLowerCase() + '|' + normName(o.name);
@@ -4003,6 +4038,7 @@
         <div class="row" style="flex-wrap:wrap">
           <label class="toggle left" id="impGoingRow" hidden><input type="checkbox" id="impGoing" checked> Only people who are going (skip declined, waitlist, pending, cancelled, refunded)</label>
           <label class="toggle left"><input type="checkbox" id="impDedupe" checked> Same person on several rows → one badge</label>
+          <label class="toggle left"><input type="checkbox" id="impCaps" checked> Fix capital letters (john smith → John Smith, acme ventures → Acme Ventures, ceo → CEO)</label>
           <label class="toggle left" id="impSkipRow"><input type="checkbox" id="impSkip" checked> Skip people already in my list</label>
           <label class="toggle left" id="impQRRow" hidden><input type="checkbox" id="impQR"> Use each guest’s check-in QR from the export (your door team can scan the badge to check them in)</label>
         </div>
@@ -4042,7 +4078,7 @@
     let colKeys = null, mapSig = '';
     const opts = () => ({
       keys: colKeys,
-      onlyGoing: $('#impGoing', m).checked, dedupe: $('#impDedupe', m).checked,
+      onlyGoing: $('#impGoing', m).checked, dedupe: $('#impDedupe', m).checked, fixCaps: $('#impCaps', m).checked,
       skipExisting: $('input[name=impMode]:checked', m).value === 'append' && $('#impSkip', m).checked
     });
     const info = () => {
@@ -4073,6 +4109,7 @@
       if (a.skippedStatus) sk.push(`${a.skippedStatus} not going`);
       if (a.dupes) sk.push(`${a.dupes} repeated rows`);
       if (a.existing) sk.push(`${a.existing} already in your list`);
+      if (a.skippedTop) parts.push(`The column names are below ${a.skippedTop} title row${a.skippedTop > 1 ? 's' : ''} — ${a.skippedTop > 1 ? 'those rows are' : 'that row is'} skipped.`);
       parts.push(`<b>${a.list.length} badge${a.list.length === 1 ? '' : 's'}</b> from ${a.rows} row${a.rows === 1 ? '' : 's'}${sk.length ? ' (skipping ' + sk.join(', ') + ')' : ''}.`);
       $('#impInfo', m).innerHTML = parts.join('<br>');
       $('#impGo', m).textContent = a.list.length ? `Add ${a.list.length} badge${a.list.length === 1 ? '' : 's'}` : 'Add badges';
