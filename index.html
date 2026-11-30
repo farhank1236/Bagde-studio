@@ -231,10 +231,11 @@
     .b-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1em; padding-bottom: 1em; border-bottom: 1px dashed var(--bline); }
     .b-brandwrap { display: flex; align-items: center; gap: .8em; min-width: 0; flex: 1; }
     .b-brandtext { min-width: 0; flex: 1; }
-    .b-logo { max-height: 3em; max-width: 7em; object-fit: contain; display: block; flex: none; }
-    .b-brand { font-weight: 800; letter-spacing: .1em; font-size: calc(1.35em * var(--s-head)); color: var(--bmain); white-space: nowrap; overflow: hidden; }
+    .b-brandtext:not(:empty) { flex: 1 0 45%; }   /* big logos shrink before the brand name does */
+    .b-logo { min-width: 0; flex: 0 1 auto !important; max-height: calc(3em * var(--s-logo, 1)); max-width: calc(7em * var(--s-logo, 1)); object-fit: contain; display: block; flex: none; }
+    .b-brand { font-weight: 800; letter-spacing: .1em; font-size: calc(1.35em * var(--s-head) * var(--s-brand, 1)); color: var(--bmain); white-space: nowrap; overflow: hidden; }
     .b-event { font-weight: 600; letter-spacing: .16em; font-size: calc(.95em * var(--s-head)); color: var(--bsub); margin-top: .3em; white-space: nowrap; overflow: hidden; }
-    .b-cornerlogo { flex: none; display: block; max-height: 3.4em; max-width: 8em; object-fit: contain; }
+    .b-cornerlogo { flex: 0 1 auto; min-width: 0; display: block; max-height: calc(3.4em * var(--s-clogo, 1)); max-width: min(calc(8em * var(--s-clogo, 1)), 45%); object-fit: contain; }
     .b-role { flex: none; background: var(--accent); color: var(--accent-text); font-weight: 700; font-size: .95em; letter-spacing: .08em; padding: .38em 1em; border-radius: 2em; white-space: nowrap; }
     .b-body { grid-area: body; display: flex; flex-direction: column; justify-content: var(--valign); min-width: 0; min-height: 0; padding: .7em 0; }
     .b-bodyrow { display: flex; align-items: center; gap: 1.2em; min-width: 0; transform: translate(var(--ox), var(--oy)); }
@@ -472,6 +473,13 @@
             <label class="toggle left" style="margin-top:6px"><input type="checkbox" data-s="logoCleanup"> Remove logo background (plain or gray-and-white checkered) when uploading</label>
             <div class="hint" id="cornerLogoHint"></div></div>
           <div class="divider"></div>
+          <span class="flabel">Heading — top of the badge</span>
+          <div class="slider"><div class="top"><span>Brand name size (e.g. FOUNDERS, INC.)</span><span data-lbl="text.brand"></span></div><input type="range" min="50" max="250" step="5" data-s="text.brand"></div>
+          <div class="slider"><div class="top"><span>Subtitle size (e.g. BLUEPRINT 2025)</span><span data-lbl="text.head"></span></div><input type="range" min="50" max="200" step="5" data-s="text.head"></div>
+          <div id="logoSizeRow"><div class="slider"><div class="top"><span>Logo size (next to the brand name)</span><span data-lbl="text.logo"></span></div><input type="range" min="50" max="300" step="5" data-s="text.logo"></div></div>
+          <div id="clogoSizeRow"><div class="slider"><div class="top"><span>Corner logo size</span><span data-lbl="text.clogo"></span></div><input type="range" min="50" max="300" step="5" data-s="text.clogo"></div></div>
+          <div class="hint">Upload the brand logo in “Brand, logo &amp; what to show”. Long brand names still shrink automatically so they never get cut off.</div>
+          <div class="divider"></div>
           <div class="field"><label>QR code on the badges</label>
             <select data-s="event.qrMode">
               <option value="pattern">A personal link for each person (from a pattern)</option>
@@ -637,7 +645,8 @@
           <div class="slider"><div class="top"><span>Name size</span><span data-lbl="text.name"></span></div><input type="range" min="50" max="170" data-s="text.name"></div>
           <div class="slider"><div class="top"><span>Title size</span><span data-lbl="text.title"></span></div><input type="range" min="50" max="170" data-s="text.title"></div>
           <div class="slider"><div class="top"><span>Company size</span><span data-lbl="text.company"></span></div><input type="range" min="50" max="170" data-s="text.company"></div>
-          <div class="slider"><div class="top"><span>Header / brand size</span><span data-lbl="text.head"></span></div><input type="range" min="60" max="160" data-s="text.head"></div>
+          <div class="slider"><div class="top"><span>Brand name size</span><span data-lbl="text.brand"></span></div><input type="range" min="50" max="250" step="5" data-s="text.brand"></div>
+          <div class="slider"><div class="top"><span>Subtitle size</span><span data-lbl="text.head"></span></div><input type="range" min="50" max="200" step="5" data-s="text.head"></div>
           <div class="slider"><div class="top"><span>Line spacing</span><span data-lbl="text.gap"></span></div><input type="range" min="0" max="20" data-s="text.gap"></div>
           <div class="slider"><div class="top"><span>Nudge left / right</span><span data-lbl="text.ox"></span></div><input type="range" min="-12" max="12" step="0.5" data-s="text.ox"></div>
           <div class="slider"><div class="top"><span>Nudge up / down</span><span data-lbl="text.oy"></span></div><input type="range" min="-12" max="12" step="0.5" data-s="text.oy"></div>
@@ -660,6 +669,7 @@
               <label class="btn sm">Upload logo<input type="file" accept="image/*" hidden onchange="uploadLogo(event)"></label>
               <button class="btn sm ghost" onclick="removeLogo()">Remove</button>
             </div>
+            <div class="slider"><div class="top"><span>Logo size</span><span data-lbl="text.logo"></span></div><input type="range" min="50" max="300" step="5" data-s="text.logo"></div>
             <label class="toggle left" style="margin-top:6px"><input type="checkbox" data-s="logoCleanup"> Remove logo background (plain or gray-and-white checkered) when uploading</label>
           </div>
           <div class="divider"></div>
@@ -903,7 +913,7 @@
   }
 
   function defaultText() {
-    return { name: 100, title: 100, company: 100, head: 100, back: 100, align: 'left', valign: 'center', balign: 'left', ox: 0, oy: 0, gap: 5, upper: false, autofit: true };
+    return { name: 100, title: 100, company: 100, head: 100, brand: 100, logo: 100, clogo: 100, back: 100, align: 'left', valign: 'center', balign: 'left', ox: 0, oy: 0, gap: 5, upper: false, autofit: true };
   }
   function defaultEvent() {
     return { sub: 'BLUEPRINT 2025', sameSub: true, access: 'GENERAL ACCESS', role: 'ATTENDEE',
@@ -1063,6 +1073,9 @@
     st.setProperty('--s-title', t.title / 100);
     st.setProperty('--s-company', t.company / 100);
     st.setProperty('--s-head', t.head / 100);
+    st.setProperty('--s-brand', (t.brand || 100) / 100);
+    st.setProperty('--s-logo', (t.logo || 100) / 100);
+    st.setProperty('--s-clogo', (t.clogo || 100) / 100);
     st.setProperty('--s-back', t.back / 100);
     st.setProperty('--align', t.align);
     st.setProperty('--balign', t.balign);
@@ -1164,8 +1177,10 @@
       if (!el.clientWidth) return;
       const base = parseFloat(getComputedStyle(el).fontSize);
       let size = base, guard = 0;
-      while (el.scrollWidth > el.clientWidth + 0.5 && guard++ < 8 && size > base * 0.42) {
-        size = Math.max(base * 0.42, size * (el.clientWidth / el.scrollWidth) * 0.98);
+      // an enlarged brand name may shrink back past its normal size if the logos leave too little room
+      const minF = el.classList.contains('b-brand') ? 0.42 / Math.max(1, (state.text.brand || 100) / 100) : 0.42;
+      while (el.scrollWidth > el.clientWidth + 0.5 && guard++ < 10 && size > base * minF) {
+        size = Math.max(base * minF, size * (el.clientWidth / el.scrollWidth) * 0.98);
         el.style.fontSize = size + 'px';
       }
     });
@@ -1586,6 +1601,7 @@
       'text.title': `${t.title}% · ${(13.5 * k * t.title / 100).toFixed(1)} pt`,
       'text.company': `${t.company}% · ${(14.5 * k * t.company / 100).toFixed(1)} pt`,
       'text.head': `${t.head}%`,
+      'text.brand': `${t.brand || 100}%`, 'text.logo': `${t.logo || 100}%`, 'text.clogo': `${t.clogo || 100}%`,
       'text.back': `${t.back}% · ${(11.5 * k * t.back / 100).toFixed(1)} pt`,
       'text.gap': `${t.gap} pt`,
       'text.ox': `${t.ox > 0 ? '+' : ''}${t.ox} mm`,
@@ -1602,6 +1618,8 @@
     const cm = cornerMode();
     $$('#cornerSel, #cornerSel2').forEach(sel => { sel.value = cm; });
     $('#cornerLogoField').hidden = cm !== 'logo';
+    $('#clogoSizeRow').hidden = cm !== 'logo';
+    $('#logoSizeRow').hidden = !state.logo;
     const clp = $('#cornerLogoPrev'), clsrc = state.cornerLogo || (cm === 'logo' ? state.logo : null);
     if (clsrc) { clp.src = clsrc; clp.hidden = false; } else clp.hidden = true;
     $('#cornerLogoHint').textContent = state.cornerLogo ? '' : state.logo ? 'Using your main logo — upload a different one if you like.' : 'Upload a logo to show it in the corner.';
@@ -2756,7 +2774,7 @@
           if (nm.scrollWidth > nm.clientWidth + 1) cut.push([bi, 'name']);
           else if (r < 0.62) shrunk.push([bi, Math.round(r * 100)]);
         }
-        $$('.b-title, .b-company', bd).forEach(el => { if (el.scrollWidth > el.clientWidth + 1) cut.push([bi, el.classList.contains('b-title') ? 'job title' : 'company']); });
+        $$('.b-title, .b-company, .b-brand', bd).forEach(el => { if (el.scrollWidth > el.clientWidth + 1) cut.push([bi, el.classList.contains('b-title') ? 'job title' : el.classList.contains('b-brand') ? 'brand name (make the logos or brand name smaller)' : 'company']); });
       });
       cut.forEach(([bi, what]) => add('error', `Badge #${bi + 1}: the ${what} is too long to fit and will be cut off. Shorten it or lower that text size.`, bi));
       if (shrunk.length === 1) add('warn', `Badge #${shrunk[0][0] + 1}: the name was squeezed to ${shrunk[0][1]}% to fit — it may be hard to read from a distance. A shorter version (e.g. first + last name) reads better.`, shrunk[0][0]);
