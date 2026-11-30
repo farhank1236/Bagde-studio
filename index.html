@@ -518,6 +518,8 @@
             <div class="hint" style="margin-top:4px">Fill-ins: <code>{slug}</code> alex-rivera · <code>{first}</code> · <code>{last}</code> · <code>{name}</code> · <code>{company}</code> · <code>{email}</code> · <code>{n}</code> badge number</div>
             <div class="hint">Selected badge → <span class="qrprev" id="qrPreview"></span></div></div>
           <div class="field" id="qrSameField"><label>Link for every badge</label><input type="url" data-s="event.qrLink" placeholder="https://…"></div>
+          <label class="toggle"><span>Show job title on badges</span><input type="checkbox" data-s="show.title"></label>
+          <label class="toggle"><span>Show company on badges</span><input type="checkbox" data-s="show.company"></label>
           <label class="toggle"><span>Show QR code on badges</span><input type="checkbox" data-s="show.qr"></label>
           <div class="divider"></div>
           <span class="flabel">Categories &amp; colors <span class="hint">(change a color once — every badge in that category updates)</span></span>
@@ -956,7 +958,7 @@
       version: 2, brand: 'FOUNDERS, INC.', accessLabel: 'ACCESS TIER', logo: null, corner: 'role', cornerLogo: null, logoCleanup: true,
       sizeId: 'uline-4x3', custom: { w: 4, h: 3 }, design: 'blueprint', font: 'design',
       text: defaultText(),
-      show: { slot: false, event: true, role: true, access: true, qr: true, photo: true, logo: true, safe: true },
+      show: { slot: false, event: true, role: true, access: true, qr: true, photo: true, logo: true, safe: true, title: true, company: true },
       event: defaultEvent(), roleColors: Object.assign({}, ROLE_COLORS),
       walkin: { reuse: true, used: [], next: 0 },
       sync: { url: '', last: 0, auto: false, removeMissing: false, onlyGoing: true, useQR: false },
@@ -1148,10 +1150,11 @@
       const nm = div('b-name fi-name fit', full ? (splitName(full) || full) : ' ');
       if (!b.name && o.placeholder) nm.classList.add('ph');
       box.appendChild(nm);
-      if (b.title || b.company) {
+      const showT = sh.title !== false && b.title, showC = sh.company !== false && b.company;
+      if (showT || showC) {
         const sub = div('fi-sub');
-        if (b.title) sub.appendChild(div('b-title fi-line fit', b.title));
-        if (b.company) sub.appendChild(div('b-company fi-line fit', b.company));
+        if (showT) sub.appendChild(div('b-title fi-line fit', b.title));
+        if (showC) sub.appendChild(div('b-company fi-line fit', b.company));
         box.appendChild(sub);
       }
       stage.appendChild(box);
@@ -1185,8 +1188,8 @@
       if (!b.name && o.placeholder) nm.classList.add('ph');
       tx.appendChild(nm);
       tx.appendChild(div('b-rule'));
-      if (b.title) tx.appendChild(div('b-title fit', b.title));
-      if (b.company) tx.appendChild(div('b-company fit', b.company));
+      if (b.title && sh.title !== false) tx.appendChild(div('b-title fit', b.title));
+      if (b.company && sh.company !== false) tx.appendChild(div('b-company fit', b.company));
       row.appendChild(tx);
       body.appendChild(row);
       inner.appendChild(body);
