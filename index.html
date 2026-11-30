@@ -232,6 +232,9 @@
     .b-brandwrap { display: flex; align-items: center; gap: .8em; min-width: 0; flex: 1; }
     .b-brandtext { min-width: 0; flex: 1; }
     .b-brandtext:not(:empty) { flex: 1 0 45%; }   /* big logos shrink before the brand name does */
+    .b-brandtext { transform: translateY(var(--brandY, 0)); }
+    .badge .b-logo { transform: translateX(var(--logoX, 0)); }
+    .badge .b-cornerlogo { transform: translateX(var(--clogoX, 0)); }
     .b-logo { min-width: 0; flex: 0 1 auto !important; max-height: calc(3em * var(--s-logo, 1)); max-width: calc(7em * var(--s-logo, 1)); object-fit: contain; display: block; flex: none; }
     .b-brand { font-weight: 800; letter-spacing: .1em; font-size: calc(1.35em * var(--s-head) * var(--s-brand, 1)); color: var(--bmain); white-space: nowrap; overflow: hidden; }
     .b-event { font-weight: 600; letter-spacing: .16em; font-size: calc(.95em * var(--s-head)); color: var(--bsub); margin-top: .3em; white-space: nowrap; overflow: hidden; }
@@ -475,9 +478,10 @@
           <div class="divider"></div>
           <span class="flabel">Heading — top of the badge</span>
           <div class="slider"><div class="top"><span>Brand name size (e.g. FOUNDERS, INC.)</span><span data-lbl="text.brand"></span></div><input type="range" min="50" max="250" step="5" data-s="text.brand"></div>
+          <div class="slider"><div class="top"><span>Move brand name &amp; subtitle up / down</span><span data-lbl="text.brandY"></span></div><input type="range" min="-10" max="10" step="0.5" data-s="text.brandY"></div>
           <div class="slider"><div class="top"><span>Subtitle size (e.g. BLUEPRINT 2025)</span><span data-lbl="text.head"></span></div><input type="range" min="50" max="200" step="5" data-s="text.head"></div>
-          <div id="logoSizeRow"><div class="slider"><div class="top"><span>Logo size (next to the brand name)</span><span data-lbl="text.logo"></span></div><input type="range" min="50" max="300" step="5" data-s="text.logo"></div></div>
-          <div id="clogoSizeRow"><div class="slider"><div class="top"><span>Corner logo size</span><span data-lbl="text.clogo"></span></div><input type="range" min="50" max="300" step="5" data-s="text.clogo"></div></div>
+          <div id="logoSizeRow"><div class="slider"><div class="top"><span>Move logo left / right</span><span data-lbl="text.logoX"></span></div><input type="range" min="-10" max="10" step="0.5" data-s="text.logoX"></div><div class="slider"><div class="top"><span>Logo size (next to the brand name)</span><span data-lbl="text.logo"></span></div><input type="range" min="50" max="300" step="5" data-s="text.logo"></div></div>
+          <div id="clogoSizeRow"><div class="slider"><div class="top"><span>Move corner logo left / right</span><span data-lbl="text.clogoX"></span></div><input type="range" min="-10" max="10" step="0.5" data-s="text.clogoX"></div><div class="slider"><div class="top"><span>Corner logo size</span><span data-lbl="text.clogo"></span></div><input type="range" min="50" max="300" step="5" data-s="text.clogo"></div></div>
           <div class="hint">Upload the brand logo in “Brand, logo &amp; what to show”. Long brand names still shrink automatically so they never get cut off.</div>
           <div class="divider"></div>
           <div class="field"><label>QR code on the badges</label>
@@ -913,7 +917,7 @@
   }
 
   function defaultText() {
-    return { name: 100, title: 100, company: 100, head: 100, brand: 100, logo: 100, clogo: 100, back: 100, align: 'left', valign: 'center', balign: 'left', ox: 0, oy: 0, gap: 5, upper: false, autofit: true };
+    return { name: 100, title: 100, company: 100, head: 100, brand: 100, logo: 100, clogo: 100, brandY: 0, logoX: 0, clogoX: 0, back: 100, align: 'left', valign: 'center', balign: 'left', ox: 0, oy: 0, gap: 5, upper: false, autofit: true };
   }
   function defaultEvent() {
     return { sub: 'BLUEPRINT 2025', sameSub: true, access: 'GENERAL ACCESS', role: 'ATTENDEE',
@@ -1076,6 +1080,9 @@
     st.setProperty('--s-brand', (t.brand || 100) / 100);
     st.setProperty('--s-logo', (t.logo || 100) / 100);
     st.setProperty('--s-clogo', (t.clogo || 100) / 100);
+    st.setProperty('--brandY', (+t.brandY || 0) + 'mm');
+    st.setProperty('--logoX', (+t.logoX || 0) + 'mm');
+    st.setProperty('--clogoX', (+t.clogoX || 0) + 'mm');
     st.setProperty('--s-back', t.back / 100);
     st.setProperty('--align', t.align);
     st.setProperty('--balign', t.balign);
@@ -1601,6 +1608,7 @@
       'text.title': `${t.title}% · ${(13.5 * k * t.title / 100).toFixed(1)} pt`,
       'text.company': `${t.company}% · ${(14.5 * k * t.company / 100).toFixed(1)} pt`,
       'text.head': `${t.head}%`,
+      'text.brandY': `${(+t.brandY || 0) > 0 ? '+' : ''}${+t.brandY || 0} mm`, 'text.logoX': `${(+t.logoX || 0) > 0 ? '+' : ''}${+t.logoX || 0} mm`, 'text.clogoX': `${(+t.clogoX || 0) > 0 ? '+' : ''}${+t.clogoX || 0} mm`,
       'text.brand': `${t.brand || 100}%`, 'text.logo': `${t.logo || 100}%`, 'text.clogo': `${t.clogo || 100}%`,
       'text.back': `${t.back}% · ${(11.5 * k * t.back / 100).toFixed(1)} pt`,
       'text.gap': `${t.gap} pt`,
