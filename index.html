@@ -2949,7 +2949,8 @@
   const LIBS = {
     html2canvas: ['https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js', () => window.html2canvas],
     jspdf: ['https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js', () => window.jspdf],
-    jszip: ['https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js', () => window.JSZip]
+    jszip: ['https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js', () => window.JSZip],
+    xlsx: ['https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js', () => window.XLSX]
   };
   function need(name) {
     const [src, ready] = LIBS[name];
@@ -3812,11 +3813,11 @@
       <div class="seg" style="margin-bottom:10px"><button class="${tab === 'paste' ? 'on' : ''}" data-itab="paste">Paste or CSV file (Luma, Eventbrite…)</button><button class="${tab === 'sheet' ? 'on' : ''}" data-itab="sheet">Google Sheet link</button></div>
       <div id="impPaste" ${tab === 'paste' ? '' : 'hidden'}>
         <p class="hint"><b>Quickest:</b> type or paste one person per line — just names, or <code>Name, Title, Company</code>.<br>
-        Or choose a <b>Luma</b> or <b>Eventbrite</b> guest export (.csv), or paste from Excel / Google Sheets with a first row of column names. Columns are recognised automatically — ticket type becomes the category.
+        Or choose a <b>Luma</b> or <b>Eventbrite</b> guest export (.csv) or an <b>Excel</b> file (.xlsx — the first sheet is used), or paste from Excel / Google Sheets with a first row of column names. Columns are recognised automatically — ticket type becomes the category.
         Anything missing (subtitle, access tier, QR link, back side) comes from <b>Event settings</b>.</p>
         <textarea id="impText" rows="8" placeholder="John Smith, CTO, Acme Inc&#10;Mark Lee, Founder, Nova Labs&#10;Priya Patel"></textarea>
         <div class="row">
-          <label class="btn sm">Choose CSV file<input type="file" id="impFile" accept=".csv,.tsv,.txt,text/csv" hidden></label>
+          <label class="btn sm">Choose file (CSV or Excel)<input type="file" id="impFile" accept=".csv,.tsv,.txt,.xlsx,.xls,text/csv" hidden></label>
           <button class="btn sm" id="impTpl">Download template</button>
         </div>
         <div id="impInfo" class="hint"></div>
@@ -3888,6 +3889,17 @@
     $$('input[type=checkbox], input[type=radio]', m).forEach(i => i.addEventListener('change', info));
     $('#impFile', m).addEventListener('change', ev => {
       const f = ev.target.files[0]; if (!f) return;
+      if (/\.xlsx?$/i.test(f.name)) {
+        $('#impInfo', m).textContent = 'Reading the Excel file…';
+        need('xlsx').then(() => f.arrayBuffer()).then(buf => {
+          const wb = XLSX.read(buf, { type: 'array' });
+          const sh = wb.Sheets[wb.SheetNames[0]];
+          ta.value = XLSX.utils.sheet_to_csv(sh, { blankrows: false });
+          info();
+          if (wb.SheetNames.length > 1) toast(`Used the first sheet (“${wb.SheetNames[0]}”) of the Excel file.`);
+        }).catch(err => { console.warn(err); $('#impInfo', m).textContent = 'Could not read that Excel file. In Excel use File → Save As → CSV, then choose the .csv file.'; });
+        return;
+      }
       const fr = new FileReader(); fr.onload = () => { ta.value = fr.result; info(); }; fr.readAsText(f);
     });
     $('#impTpl', m).addEventListener('click', () => {
