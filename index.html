@@ -249,6 +249,7 @@
     .b-name { font-family: var(--font-name); font-weight: 800; font-size: calc(2.6em * var(--s-name)); line-height: 1.1; color: var(--bmain); margin-bottom: var(--gap1); white-space: nowrap; overflow: hidden; }
     .b-name.ph { opacity: .28; }
     .badge.upper .b-name { text-transform: uppercase; }
+    .b-name.two { white-space: pre; line-height: 1.02; }
     .b-title { font-weight: 500; font-size: calc(1.35em * var(--s-title)); color: var(--bsub); margin-bottom: var(--gap2); white-space: nowrap; overflow: hidden; }
     .b-company { font-weight: 700; font-size: calc(1.45em * var(--s-company)); color: var(--bmain); white-space: nowrap; overflow: hidden; }
     .b-rule { display: none; width: 3.6em; height: .32em; background: var(--accent); margin: .5em var(--rmr) .8em var(--rml); border-radius: .2em; }
@@ -358,6 +359,12 @@
     .issues li.warn .ic { color: #fcd34d; } .issues li.error .ic { color: #fda4af; } .issues li.info .ic { color: #93c5fd; } .issues li.ok .ic { color: #34d399; }
     .issues li .go { margin-left: auto; flex: none; }
     .check-panel { background: var(--ui-panel); border: 1px solid var(--ui-bd); border-radius: 12px; padding: 12px 14px; margin-bottom: 14px; }
+    .impmap { margin: 8px 0; } .impmap summary { cursor: pointer; font-size: 12.5px; color: var(--ui-blue); }
+    .impgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; margin-top: 8px; max-height: 260px; overflow: auto; padding-right: 4px; }
+    .impcol { background: var(--ui-bg); border: 1px solid var(--ui-bd); border-radius: 8px; padding: 6px; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+    .impcol .ih { font-size: 11.5px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .impcol .iv { font-size: 11px; color: var(--ui-mut); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .impcol select { width: 100%; }
     .modal .outs { display: flex; flex-direction: column; gap: 8px; }
     .out { text-align: left; border: 1px solid var(--ui-bd2); background: var(--ui-bg); border-radius: 10px; padding: 11px 14px; cursor: pointer; display: flex; flex-direction: column; gap: 3px; color: var(--ui-tx); }
     .out:hover { border-color: #475569; background: #0b1427; }
@@ -655,6 +662,7 @@
           <div class="slider"><div class="top"><span>Nudge left / right</span><span data-lbl="text.ox"></span></div><input type="range" min="-12" max="12" step="0.5" data-s="text.ox"></div>
           <div class="slider"><div class="top"><span>Nudge up / down</span><span data-lbl="text.oy"></span></div><input type="range" min="-12" max="12" step="0.5" data-s="text.oy"></div>
           <label class="toggle"><span>Auto-shrink long names so they always fit</span><input type="checkbox" data-s="text.autofit"></label>
+          <div class="field"><label>Long names</label><select data-s="text.nameWrap"><option value="two">Split onto two lines (bigger, easier to read)</option><option value="shrink">Keep on one line and shrink</option></select></div>
           <button class="btn sm ghost" onclick="resetText()">Reset text settings</button>
         </div>
       </details>
@@ -917,7 +925,7 @@
   }
 
   function defaultText() {
-    return { name: 100, title: 100, company: 100, head: 100, brand: 100, logo: 100, clogo: 100, brandY: 0, logoX: 0, clogoX: 0, back: 100, align: 'left', valign: 'center', balign: 'left', ox: 0, oy: 0, gap: 5, upper: false, autofit: true };
+    return { name: 100, title: 100, company: 100, head: 100, brand: 100, logo: 100, clogo: 100, brandY: 0, logoX: 0, clogoX: 0, nameWrap: 'two', back: 100, align: 'left', valign: 'center', balign: 'left', ox: 0, oy: 0, gap: 5, upper: false, autofit: true };
   }
   function defaultEvent() {
     return { sub: 'BLUEPRINT 2025', sameSub: true, access: 'GENERAL ACCESS', role: 'ATTENDEE',
@@ -1181,8 +1189,26 @@
     if (!state.text.autofit) return;
     $$('.fit', scope).forEach(el => {
       el.style.fontSize = '';
+      if (el.dataset.full != null) { el.textContent = el.dataset.full; delete el.dataset.full; el.classList.remove('two'); }
       if (!el.clientWidth) return;
       const base = parseFloat(getComputedStyle(el).fontSize);
+      // Long names: put them on two lines (balanced) instead of shrinking them small
+      if (el.classList.contains('b-name') && state.text.nameWrap !== 'shrink' && el.scrollWidth > el.clientWidth / 0.72) {
+        const two = splitName(el.textContent);
+        if (two) {
+          el.dataset.full = el.textContent; el.textContent = two; el.classList.add('two');
+          let size = base, guard = 0;
+          while (el.scrollWidth > el.clientWidth + 0.5 && guard++ < 10 && size > base * 0.42) {
+            size = Math.max(base * 0.42, size * (el.clientWidth / el.scrollWidth) * 0.98); el.style.fontSize = size + 'px';
+          }
+          const body = el.closest('.b-body');
+          guard = 0;
+          while (body && body.scrollHeight > body.clientHeight + 1 && guard++ < 20 && size > base * 0.42) {
+            size = Math.max(base * 0.42, size * 0.95); el.style.fontSize = size + 'px';
+          }
+          return;
+        }
+      }
       let size = base, guard = 0;
       // an enlarged brand name may shrink back past its normal size if the logos leave too little room
       const minF = el.classList.contains('b-brand') ? 0.42 / Math.max(1, (state.text.brand || 100) / 100) : 0.42;
@@ -1203,6 +1229,19 @@
     });
   }
 
+  function splitName(t) {
+    const str = String(t || '').trim().replace(/\s+/g, ' ');
+    let best = null;
+    for (let i = 1; i < str.length - 1; i++) {
+      let a, b;
+      if (str[i] === ' ') { a = str.slice(0, i); b = str.slice(i + 1); }
+      else if (str[i - 1] === '-') { a = str.slice(0, i); b = str.slice(i); }   // a double-barrelled name breaks after the hyphen
+      else continue;
+      const m = Math.max(a.length, b.length) + (str[i] === ' ' ? 0 : 1.5);       // prefer spaces over hyphens
+      if (!best || m < best[0]) best = [m, a, b];
+    }
+    return best ? best[1] + '\n' + best[2] : null;
+  }
   function scaledBadge(b, side, scale, o) {
     const sz = getSize();
     const wrap = div('scaled');
@@ -3583,8 +3622,8 @@
     [/phone|mobile|cellnumber|^cell$/, 'phone'],
     [/linkedin|website|portfolio/, 'website'],
     [/jobtitle|^title$|position|designation|yourtitle|currenttitle|whatsyourrole|yourrole/, 'title'],
-    [/company|organi[sz]ation|employer|startup|business|affiliation|institution|university|school|^org$|firm/, 'company'],
-    [/ticketname|tickettype|ticketclass|tickettier|^ticket$|registrationtype|attendeetype|ticketlevel|^category$|^role$|^type$/, 'role'],
+    [/company|organi[sz]ation|employer|startup|business|affiliation|institution|university|school|^org$|firm|wheredoyouwork|workplace|workat|youwork/, 'company'],
+    [/ticketname|tickettype|ticketclass|tickettier|^ticket$|registrationtype|attendeetype|ticketlevel|^category$|^role$|^type$|^pass$|passtype|badgetype/, 'role'],
     [/accesstier|^access/, 'access'],
     [/^copies$|^qty$/, 'copies']
   ];
@@ -3621,8 +3660,11 @@
     if (!rows.length) return res;
     const head = rows[0];
     let keys = mapHeaders(head), data = rows.slice(1);
-    if (!keys.some(k => k === 'name' || k === '_first' || k === '_last')) { keys = ['name', 'title', 'company', 'role', 'access']; data = rows; }
+    res.auto = keys.slice();
+    if (opt.keys && opt.keys.length === head.length) keys = opt.keys.slice();   // the person's own column choices
+    if (!keys.some(k => k === 'name' || k === '_first' || k === '_last') && !(opt.keys && opt.keys.length === head.length)) { keys = ['name', 'title', 'company', 'role', 'access']; data = rows; }
     else {
+      res.headed = true; res.head = head; res.sample = data.find(r => r.some(v => String(v).trim())) || [];
       const H = head.map(h => String(h).toLowerCase().replace(/[^a-z]/g, '')).join(' ');
       res.platform = /approvalstatus|qrcodeurl|apiid/.test(H) ? 'Luma' : /attendeestatus|order|tickettype/.test(H) ? 'Eventbrite' : '';
       res.mapping = head.map((h, i) => keys[i] ? [String(h).trim(), KEY_LABEL[keys[i]] || keys[i]] : null).filter(Boolean);
@@ -3814,17 +3856,18 @@
     const sy = state.sync;
     const m = openModal(`
       <h3>Add many badges at once</h3>
-      <div class="seg" style="margin-bottom:10px"><button class="${tab === 'paste' ? 'on' : ''}" data-itab="paste">Paste or CSV file (Luma, Eventbrite…)</button><button class="${tab === 'sheet' ? 'on' : ''}" data-itab="sheet">Google Sheet link</button></div>
+      <div class="seg" style="margin-bottom:10px"><button class="${tab === 'paste' ? 'on' : ''}" data-itab="paste">Paste, CSV or Excel file (Luma, Eventbrite…)</button><button class="${tab === 'sheet' ? 'on' : ''}" data-itab="sheet">Google Sheet link</button></div>
       <div id="impPaste" ${tab === 'paste' ? '' : 'hidden'}>
         <p class="hint"><b>Quickest:</b> type or paste one person per line — just names, or <code>Name, Title, Company</code>.<br>
         Or choose a <b>Luma</b> or <b>Eventbrite</b> guest export (.csv) or an <b>Excel</b> file (.xlsx — the first sheet is used), or paste from Excel / Google Sheets with a first row of column names. Columns are recognised automatically — ticket type becomes the category.
-        Anything missing (subtitle, access tier, QR link, back side) comes from <b>Event settings</b>.</p>
+        Columns your file doesn’t have (subtitle, access tier, QR link, back side) come from <b>Event settings</b>; empty cells stay empty on the badge.</p>
         <textarea id="impText" rows="8" placeholder="John Smith, CTO, Acme Inc&#10;Mark Lee, Founder, Nova Labs&#10;Priya Patel"></textarea>
         <div class="row">
           <label class="btn sm">Choose file (CSV or Excel)<input type="file" id="impFile" accept=".csv,.tsv,.txt,.xlsx,.xls,text/csv" hidden></label>
           <button class="btn sm" id="impTpl">Download template</button>
         </div>
         <div id="impInfo" class="hint"></div>
+        <div id="impMap"></div>
         <div class="row" style="flex-wrap:wrap">
           <label class="toggle left"><input type="radio" name="impMode" value="append" checked> Add after current badges</label>
           <label class="toggle left"><input type="radio" name="impMode" value="replace"> Replace all badges</label>
@@ -3868,15 +3911,33 @@
       return;
     }
     const ta = $('#impText', m);
+    let colKeys = null, mapSig = '';
     const opts = () => ({
+      keys: colKeys,
       onlyGoing: $('#impGoing', m).checked, dedupe: $('#impDedupe', m).checked,
       skipExisting: $('input[name=impMode]:checked', m).value === 'append' && $('#impSkip', m).checked
     });
     const info = () => {
-      const a = analyzeImport(ta.value, opts());
+      let a = analyzeImport(ta.value, opts());
+      if ((a.headed ? a.head.join('\u0001') : '') !== mapSig && colKeys) { colKeys = null; a = analyzeImport(ta.value, opts()); }   // a different file: start from the automatic guess
       $('#impGoingRow', m).hidden = !a.hasStatus; $('#impQRRow', m).hidden = !a.hasQR;
       $('#impSkipRow', m).hidden = $('input[name=impMode]:checked', m).value !== 'append';
-      if (!a.rows) { $('#impInfo', m).innerHTML = ''; return a; }
+      if (!a.rows) { $('#impInfo', m).innerHTML = ''; $('#impMap', m).innerHTML = ''; mapSig = ''; return a; }
+      // column matching: one dropdown per column, pre-filled with the automatic guess
+      const sig = a.headed ? a.head.join('\u0001') : '';
+      if (sig !== mapSig) {
+        mapSig = sig;
+        if (!a.headed) { colKeys = null; $('#impMap', m).innerHTML = ''; }
+        else {
+          colKeys = a.auto.slice();
+          const OPTS = [['', '— Ignore —'], ['name', 'Name'], ['_first', 'First name'], ['_last', 'Last name'], ['title', 'Job title'], ['company', 'Company'], ['role', 'Category'], ['access', 'Access tier'],
+            ['email', 'Email'], ['phone', 'Phone'], ['website', 'Website'], ['qrData', 'QR link'], ['_qr', 'Check-in QR'], ['_status', 'Status (who to skip)'], ['eventSub', 'Subtitle'], ['copies', 'Copies']];
+          $('#impMap', m).innerHTML = `<details class="impmap" ${colKeys.some((k, i) => k !== a.auto[i]) ? 'open' : ''}><summary>Check or change which column goes where (${a.head.length} columns)</summary>
+            <div class="impgrid">${a.head.map((h, i) => `<div class="impcol"><div class="ih" title="${escHTML(h)}">${escHTML(String(h).slice(0, 40) || '(no heading)')}</div><div class="iv">${escHTML(String(a.sample[i] == null ? '' : a.sample[i]).slice(0, 40)) || '<i>empty</i>'}</div>
+              <select class="sm" data-col="${i}">${OPTS.map(([v, l]) => `<option value="${v}"${(colKeys[i] || '') === v ? ' selected' : ''}>${l}</option>`).join('')}</select></div>`).join('')}</div></details>`;
+          $$('[data-col]', m).forEach(sel => sel.addEventListener('change', () => { colKeys[+sel.dataset.col] = sel.value || null; info(); }));
+        }
+      }
       const parts = [];
       if (a.platform) parts.push(`<b>${a.platform} export recognised.</b>`);
       if (a.mapping.length) parts.push('Using: ' + a.mapping.map(([h, k]) => `${escHTML(k)} ← <i>${escHTML(h.length > 28 ? h.slice(0, 26) + '…' : h)}</i>`).join(' · '));
