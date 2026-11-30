@@ -91,7 +91,7 @@
     .chip { border: 1px solid var(--ui-bd2); background: var(--ui-bg); border-radius: 20px; padding: 3px 9px; font-size: 10.5px; font-weight: 700; letter-spacing: .04em; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; color: var(--ui-tx); }
     .chip i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
     .upload { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-    .upload img { width: 44px; height: 44px; object-fit: contain; border-radius: 8px; border: 1px solid var(--ui-bd2); background: #fff; }
+    .upload img { width: 44px; height: 44px; object-fit: contain; border-radius: 8px; border: 1px solid var(--ui-bd2); background: repeating-conic-gradient(#e5e7eb 0 25%, #fff 0 50%) 0 0 / 10px 10px; }
     .divider { border-top: 1px solid var(--ui-bd); margin: 2px 0; }
 
     /* badge list (print order) */
@@ -469,6 +469,7 @@
               <label class="btn sm">Upload logo<input type="file" accept="image/*" hidden onchange="uploadCornerLogo(event)"></label>
               <button class="btn sm ghost" onclick="removeCornerLogo()">Remove</button>
             </div>
+            <label class="toggle left" style="margin-top:6px"><input type="checkbox" data-s="logoCleanup"> Remove logo background (plain or gray-and-white checkered) when uploading</label>
             <div class="hint" id="cornerLogoHint"></div></div>
           <div class="divider"></div>
           <div class="field"><label>QR code on the badges</label>
@@ -659,6 +660,7 @@
               <label class="btn sm">Upload logo<input type="file" accept="image/*" hidden onchange="uploadLogo(event)"></label>
               <button class="btn sm ghost" onclick="removeLogo()">Remove</button>
             </div>
+            <label class="toggle left" style="margin-top:6px"><input type="checkbox" data-s="logoCleanup"> Remove logo background (plain or gray-and-white checkered) when uploading</label>
           </div>
           <div class="divider"></div>
           <label class="toggle"><span>Show event subtitle</span><input type="checkbox" data-s="show.event"></label>
@@ -910,7 +912,7 @@
   function defaultState() {
     const badges = sampleBadges();
     return {
-      version: 2, brand: 'FOUNDERS, INC.', accessLabel: 'ACCESS TIER', logo: null, corner: 'role', cornerLogo: null,
+      version: 2, brand: 'FOUNDERS, INC.', accessLabel: 'ACCESS TIER', logo: null, corner: 'role', cornerLogo: null, logoCleanup: true,
       sizeId: 'uline-4x3', custom: { w: 4, h: 3 }, design: 'blueprint', font: 'design',
       text: defaultText(),
       show: { slot: false, event: true, role: true, access: true, qr: true, photo: true, logo: true, safe: true },
@@ -1651,9 +1653,74 @@
     catch (err) { toast('Could not read that image.'); }
   }
   function removePhoto() { activeBadge().photo = null; syncBadgeFields(); changed('photo'); }
+  /* ---------- logo clean-up: remove a solid or checkerboard background and trim empty edges ---------- */
+  function loadImg(src) { return new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; }); }
+  async function cleanLogo(src, removeBg) {
+    const img = await loadImg(src);
+    const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+    const ctx = c.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(img, 0, 0);
+    const W = c.width, H = c.height, id = ctx.getImageData(0, 0, W, H), d = id.data;
+    let removed = false;
+    // border pixels
+    const border = [];
+    for (let x = 0; x < W; x++) { border.push(x, (H - 1) * W + x); }
+    for (let y = 1; y < H - 1; y++) { border.push(y * W, y * W + W - 1); }
+    const clearBorder = border.filter(p => d[p * 4 + 3] < 200).length / border.length;
+    if (removeBg && clearBorder < 0.5) {
+      // the most common border colors (a plain background, or the two squares of a fake "transparent" checkerboard)
+      const counts = new Map();
+      border.forEach(p => { const k = (d[p * 4] >> 4) + ',' + (d[p * 4 + 1] >> 4) + ',' + (d[p * 4 + 2] >> 4); counts.set(k, (counts.get(k) || 0) + 1); });
+      const top = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3);
+      const covered = top.slice(0, 2).reduce((s, e) => s + e[1], 0) / border.length;
+      if (covered > 0.6) {
+        const cands = top.filter(e => e[1] / border.length > 0.08).map(([k]) => {
+          // average the real colors of that bucket
+          let r = 0, g = 0, b = 0, n = 0;
+          border.forEach(p => { if ((d[p * 4] >> 4) + ',' + (d[p * 4 + 1] >> 4) + ',' + (d[p * 4 + 2] >> 4) === k) { r += d[p * 4]; g += d[p * 4 + 1]; b += d[p * 4 + 2]; n++; } });
+          return [r / n, g / n, b / n];
+        });
+        const dist = p => Math.min(...cands.map(([r, g, b]) => Math.hypot(d[p * 4] - r, d[p * 4 + 1] - g, d[p * 4 + 2] - b)));
+        const T = 34, T2 = 70;
+        const seen = new Uint8Array(W * H), stack = [];
+        border.forEach(p => { if (dist(p) < T) { seen[p] = 1; stack.push(p); } });
+        while (stack.length) {
+          const p = stack.pop(); d[p * 4 + 3] = 0;
+          const x = p % W, y = (p / W) | 0;
+          const nb = [x > 0 ? p - 1 : -1, x < W - 1 ? p + 1 : -1, y > 0 ? p - W : -1, y < H - 1 ? p + W : -1];
+          for (const q of nb) {
+            if (q < 0 || seen[q]) continue;
+            const dq = dist(q);
+            if (dq < T) { seen[q] = 1; stack.push(q); }
+            else if (dq < T2) { seen[q] = 2; d[q * 4 + 3] = Math.min(d[q * 4 + 3], Math.round(255 * (dq - T) / (T2 - T))); }  // soft edge
+          }
+        }
+        removed = true;
+      }
+    }
+    // trim empty edges so the logo fills its spot
+    let x0 = W, y0 = H, x1 = -1, y1 = -1;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (d[(y * W + x) * 4 + 3] > 12) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    if (x1 < 0) return { src, removed: false };   // nothing left — keep the original
+    ctx.putImageData(id, 0, 0);
+    const pad = Math.round(Math.max(x1 - x0, y1 - y0) * 0.02);
+    x0 = Math.max(0, x0 - pad); y0 = Math.max(0, y0 - pad); x1 = Math.min(W - 1, x1 + pad); y1 = Math.min(H - 1, y1 + pad);
+    const o = document.createElement('canvas'); o.width = x1 - x0 + 1; o.height = y1 - y0 + 1;
+    o.getContext('2d').drawImage(c, x0, y0, o.width, o.height, 0, 0, o.width, o.height);
+    return { src: o.toDataURL('image/png'), removed };
+  }
+  async function readLogo(file) {
+    const raw = await readImage(file, 800, 'image/png');
+    try {
+      const r = await cleanLogo(raw, state.logoCleanup !== false);
+      if (r.removed) toast('Background removed from the logo. If it took too much, turn off “Remove logo background” and upload again.');
+      return r.src;
+    } catch (e) { console.warn(e); return raw; }
+  }
+
   async function uploadLogo(e) {
     const f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f) return;
-    try { state.logo = await readImage(f, 800, 'image/png'); syncUI(); changed('logo'); }
+    try { historyCheckpoint(); state.logo = await readLogo(f); syncUI(); changed('logo'); }
     catch (err) { toast('Could not read that image.'); }
   }
   function removeLogo() { state.logo = null; syncUI(); changed('logo'); }
@@ -1661,7 +1728,7 @@
   function cornerMode() { return state.corner || (state.show.role === false ? 'none' : 'role'); }
   async function uploadCornerLogo(e) {
     const f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f) return;
-    try { historyCheckpoint(); state.cornerLogo = await readImage(f, 800, 'image/png'); state.corner = 'logo'; syncUI(); changed('corner'); }
+    try { historyCheckpoint(); state.cornerLogo = await readLogo(f); state.corner = 'logo'; syncUI(); changed('corner'); }
     catch (err) { toast('Could not read that image.'); }
   }
   function removeCornerLogo() { historyCheckpoint(); state.cornerLogo = null; syncUI(); changed('corner'); }
@@ -3368,6 +3435,7 @@
     if (!['role', 'logo', 'none'].includes(out.corner)) out.corner = out.show && out.show.role === false ? 'none' : 'role';
     out.show.role = out.corner === 'role';
     if (out.cornerLogo === undefined) out.cornerLogo = null;
+    if (out.logoCleanup === undefined) out.logoCleanup = true;
     const list = (s && Array.isArray(s.badges) && s.badges.length) ? s.badges : sampleBadges();
     out.badges = list.map(b => Object.assign(newBadge(), b, { id: b.id || uid() }));
     if (!SIZES.some(z => z.id === out.sizeId)) out.sizeId = 'uline-4x3';
