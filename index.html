@@ -234,6 +234,7 @@
     .b-logo { max-height: 3em; max-width: 7em; object-fit: contain; display: block; flex: none; }
     .b-brand { font-weight: 800; letter-spacing: .1em; font-size: calc(1.35em * var(--s-head)); color: var(--bmain); white-space: nowrap; overflow: hidden; }
     .b-event { font-weight: 600; letter-spacing: .16em; font-size: calc(.95em * var(--s-head)); color: var(--bsub); margin-top: .3em; white-space: nowrap; overflow: hidden; }
+    .b-cornerlogo { flex: none; display: block; max-height: 3.4em; max-width: 8em; object-fit: contain; }
     .b-role { flex: none; background: var(--accent); color: var(--accent-text); font-weight: 700; font-size: .95em; letter-spacing: .08em; padding: .38em 1em; border-radius: 2em; white-space: nowrap; }
     .b-body { grid-area: body; display: flex; flex-direction: column; justify-content: var(--valign); min-width: 0; min-height: 0; padding: .7em 0; }
     .b-bodyrow { display: flex; align-items: center; gap: 1.2em; min-width: 0; transform: translate(var(--ox), var(--oy)); }
@@ -460,6 +461,15 @@
             <div class="field"><div class="lrow"><label>Access tier for new badges</label><button class="inline-link" onclick="applyEventToAll('access')">apply to all</button></div><input type="text" data-s="event.access"></div>
             <div class="field"><div class="lrow"><label>Category for new badges</label><button class="inline-link" onclick="applyEventToAll('role')">apply to all</button></div><select data-s="event.role" id="evRole"></select></div>
           </div>
+          <div class="field"><label>Top-right corner of the badge</label>
+            <select data-s="corner" id="cornerSel"><option value="role">Category label (ATTENDEE, FOUNDER, INVESTOR…)</option><option value="logo">A logo</option><option value="none">Nothing — leave it empty</option></select></div>
+          <div class="field" id="cornerLogoField"><label>Corner logo (PNG with a transparent background works best)</label>
+            <div class="upload">
+              <img id="cornerLogoPrev" alt="" hidden>
+              <label class="btn sm">Upload logo<input type="file" accept="image/*" hidden onchange="uploadCornerLogo(event)"></label>
+              <button class="btn sm ghost" onclick="removeCornerLogo()">Remove</button>
+            </div>
+            <div class="hint" id="cornerLogoHint"></div></div>
           <div class="divider"></div>
           <div class="field"><label>QR code on the badges</label>
             <select data-s="event.qrMode">
@@ -652,7 +662,8 @@
           </div>
           <div class="divider"></div>
           <label class="toggle"><span>Show event subtitle</span><input type="checkbox" data-s="show.event"></label>
-          <label class="toggle"><span>Show category pill</span><input type="checkbox" data-s="show.role"></label>
+          <div class="field"><label>Top-right corner of the badge</label>
+            <select data-s="corner" id="cornerSel2"><option value="role">Category label (ATTENDEE, FOUNDER, INVESTOR…)</option><option value="logo">A logo</option><option value="none">Nothing — leave it empty</option></select></div>
           <label class="toggle"><span>Show access tier</span><input type="checkbox" data-s="show.access"></label>
           <label class="toggle"><span>Show photos</span><input type="checkbox" data-s="show.photo"></label>
           <label class="toggle"><span>Show logo</span><input type="checkbox" data-s="show.logo"></label>
@@ -899,7 +910,7 @@
   function defaultState() {
     const badges = sampleBadges();
     return {
-      version: 2, brand: 'FOUNDERS, INC.', accessLabel: 'ACCESS TIER', logo: null,
+      version: 2, brand: 'FOUNDERS, INC.', accessLabel: 'ACCESS TIER', logo: null, corner: 'role', cornerLogo: null,
       sizeId: 'uline-4x3', custom: { w: 4, h: 3 }, design: 'blueprint', font: 'design',
       text: defaultText(),
       show: { slot: false, event: true, role: true, access: true, qr: true, photo: true, logo: true, safe: true },
@@ -1068,7 +1079,7 @@
 
     if (d.layout === 'stripe') {
       const s = div('b-stripe');
-      const label = sh.role ? b.role : '';
+      const label = cornerMode() === 'role' ? b.role : '';
       if (label) { const sp = document.createElement('span'); sp.textContent = label; s.appendChild(sp); }
       root.appendChild(s);
     }
@@ -1086,7 +1097,9 @@
       if (sh.event && b.eventSub) bt.appendChild(div('b-event fit', b.eventSub));
       bw.appendChild(bt);
       head.appendChild(bw);
-      if (sh.role && b.role) head.appendChild(div('b-role', b.role));
+      const cm = cornerMode();
+      if (cm === 'role' && b.role) head.appendChild(div('b-role', b.role));
+      else if (cm === 'logo' && (state.cornerLogo || state.logo)) { const cl = new Image(); cl.className = 'b-cornerlogo'; cl.alt = ''; cl.src = state.cornerLogo || state.logo; head.appendChild(cl); }
       top.appendChild(head);
       inner.appendChild(top);
 
@@ -1512,6 +1525,7 @@
   }
 
   function changed(scope) {
+    if (scope === 'corner') state.show.role = state.corner === 'role';
     if (scope === 'event.sub' || (scope === 'event.sameSub' && state.event.sameSub)) state.badges.forEach(b => b.eventSub = state.event.sub);
     if (scope === 'badge.role' || scope === 'badge.roleColor') renderCategories();
     if (scope.startsWith('event.') || scope === 'badge.name' || scope === 'badge.company' || scope === 'badge.email') syncBadgeFields();
@@ -1583,6 +1597,12 @@
 
   function updateVisibility() {
     syncLookUI();
+    const cm = cornerMode();
+    $$('#cornerSel, #cornerSel2').forEach(sel => { sel.value = cm; });
+    $('#cornerLogoField').hidden = cm !== 'logo';
+    const clp = $('#cornerLogoPrev'), clsrc = state.cornerLogo || (cm === 'logo' ? state.logo : null);
+    if (clsrc) { clp.src = clsrc; clp.hidden = false; } else clp.hidden = true;
+    $('#cornerLogoHint').textContent = state.cornerLogo ? '' : state.logo ? 'Using your main logo — upload a different one if you like.' : 'Upload a logo to show it in the corner.';
     $('#customSize').hidden = state.sizeId !== 'custom';
     const qm = state.event.qrMode, qrOn = state.show.qr;
     $('#qrPatternField').hidden = !qrOn || qm !== 'pattern';
@@ -1637,6 +1657,14 @@
     catch (err) { toast('Could not read that image.'); }
   }
   function removeLogo() { state.logo = null; syncUI(); changed('logo'); }
+  // What sits in the top-right corner of the front: the category label, a logo, or nothing.
+  function cornerMode() { return state.corner || (state.show.role === false ? 'none' : 'role'); }
+  async function uploadCornerLogo(e) {
+    const f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f) return;
+    try { historyCheckpoint(); state.cornerLogo = await readImage(f, 800, 'image/png'); state.corner = 'logo'; syncUI(); changed('corner'); }
+    catch (err) { toast('Could not read that image.'); }
+  }
+  function removeCornerLogo() { historyCheckpoint(); state.cornerLogo = null; syncUI(); changed('corner'); }
 
   /* =========================================================
      PRINT LAYOUT ENGINE (all numbers in inches)
@@ -2628,7 +2656,7 @@
       else if (r2 < 2.2) add('info', `Smaller text on the ${side} is faint: contrast ${r2.toFixed(1)}:1${extra}.`);
     });
     const pillLow = Object.entries(state.roleColors || {}).filter(([R, c]) => bis.some(bi => (B(bi).role || '').toUpperCase() === R) && contrastRatio(c, effectiveVars('front').bbg) < 1.25);
-    if (pillLow.length && state.show.role) add('info', `Category color for ${pillLow.map(p => p[0]).join(', ')} is almost the same as the badge background, so the label blends in.`);
+    if (pillLow.length && cornerMode() === 'role') add('info', `Category color for ${pillLow.map(p => p[0]).join(', ')} is almost the same as the badge background, so the label blends in.`);
 
     // measure text at real size: names squeezed small, text cut off, back text too long
     try { if (document.fonts && document.fonts.ready) await document.fonts.ready; } catch (e) { /* ignore */ }
@@ -3337,6 +3365,9 @@
     out.walkin = Object.assign({ reuse: true, used: [], next: 0 }, (s && s.walkin) || {});
     out.sync = Object.assign(defaultState().sync, (s && s.sync) || {});
     out.look = Object.assign(defaultLook(), (s && s.look) || {});
+    if (!['role', 'logo', 'none'].includes(out.corner)) out.corner = out.show && out.show.role === false ? 'none' : 'role';
+    out.show.role = out.corner === 'role';
+    if (out.cornerLogo === undefined) out.cornerLogo = null;
     const list = (s && Array.isArray(s.badges) && s.badges.length) ? s.badges : sampleBadges();
     out.badges = list.map(b => Object.assign(newBadge(), b, { id: b.id || uid() }));
     if (!SIZES.some(z => z.id === out.sizeId)) out.sizeId = 'uline-4x3';
