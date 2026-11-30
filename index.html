@@ -1726,13 +1726,13 @@
     const ctx = c.getContext('2d', { willReadFrequently: true });
     ctx.drawImage(img, 0, 0);
     const W = c.width, H = c.height, id = ctx.getImageData(0, 0, W, H), d = id.data;
-    let removed = false;
+    let removed = removeBg && removeChecker(d, W, H);
     // border pixels
     const border = [];
     for (let x = 0; x < W; x++) { border.push(x, (H - 1) * W + x); }
     for (let y = 1; y < H - 1; y++) { border.push(y * W, y * W + W - 1); }
     const clearBorder = border.filter(p => d[p * 4 + 3] < 200).length / border.length;
-    if (removeBg && clearBorder < 0.5) {
+    if (removeBg && !removed && clearBorder < 0.5) {
       // the most common border colors (a plain background, or the two squares of a fake "transparent" checkerboard)
       const counts = new Map();
       border.forEach(p => { const k = (d[p * 4] >> 4) + ',' + (d[p * 4 + 1] >> 4) + ',' + (d[p * 4 + 2] >> 4); counts.set(k, (counts.get(k) || 0) + 1); });
@@ -1774,13 +1774,89 @@
     o.getContext('2d').drawImage(c, x0, y0, o.width, o.height, 0, 0, o.width, o.height);
     return { src: o.toDataURL('image/png'), removed };
   }
+  // Finds a "fake transparent" checkerboard (white + light-gray squares drawn into the picture) and clears it.
+  // Works by position: each pixel is compared with the checker color expected at that spot, so shapes of a
+  // similar gray inside the picture are kept.
+  function removeChecker(d, W, H) {
+    const px = (x, y) => { const i = (y * W + x) * 4; return [d[i], d[i + 1], d[i + 2], d[i + 3]]; };
+    const diff = (a, b) => Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]), Math.abs(a[2] - b[2]));
+    if (W < 24 || H < 24) return false;
+    const runs = (get, n) => { const t = []; let prev = get(0); for (let i = 1; i < n && t.length < 3; i++) { const c = get(i); if (diff(c, prev) > 2) { t.push(i); prev = c; } } return t; };
+    const tx = runs(i => px(i, 0), W), ty = runs(i => px(0, i), H);
+    if (tx.length < 2 || ty.length < 2) return false;
+    const s = tx[1] - tx[0], sy = ty[1] - ty[0];
+    if (s < 3 || s > 120 || Math.abs(s - sy) > 1) return false;
+    const ox = tx[0] % s, oy = ty[0] % s;
+    const A = px(tx[0], ty[0]);                                   // color of a square that starts at (tx0, ty0)
+    const B = px(Math.min(W - 1, tx[0] + s), ty[0]);
+    if (diff(A, B) < 3 || diff(A, B) > 90 || A[3] < 250 || B[3] < 250) return false;
+    const expect = (x, y) => (((Math.floor((x - ox) / s) + Math.floor((y - oy) / s)) - (Math.floor((tx[0] - ox) / s) + Math.floor((ty[0] - oy) / s))) % 2 === 0) ? A : B;
+    const tol = 12;
+    // check the pattern really runs along all four edges
+    let hit = 0, n = 0; const noise = [];
+    const test = (x, y) => { n++; const dd = diff(px(x, y), expect(x, y)); if (dd <= tol) { hit++; noise.push(dd); } };
+    for (let x = 0; x < W; x += 3) { test(x, 0); test(x, H - 1); }
+    for (let y = 0; y < H; y += 3) { test(0, y); test(W - 1, y); }
+    if (hit / n < 0.8) return false;
+    // a clean PNG checker matches exactly, a JPEG one is noisy: use the smallest tolerance that covers the edges,
+    // so shapes in a gray close to the checker gray are kept
+    noise.sort((a, b) => a - b);
+    const tol2 = Math.max(3, Math.min(tol, noise[Math.floor(noise.length * 0.95)] + 2));
+    // clear only checker pixels connected to the edge, so white or gray parts inside the logo itself stay
+    const isBg = p => { const x = p % W, y = (p / W) | 0, i = p * 4, e = expect(x, y);
+      return Math.max(Math.abs(d[i] - e[0]), Math.abs(d[i + 1] - e[1]), Math.abs(d[i + 2] - e[2])) <= tol2; };
+    const seen = new Uint8Array(W * H), stack = [];
+    const push = p => { if (!seen[p] && isBg(p)) { seen[p] = 1; stack.push(p); } };
+    for (let x = 0; x < W; x++) { push(x); push((H - 1) * W + x); }
+    for (let y = 0; y < H; y++) { push(y * W); push(y * W + W - 1); }
+    while (stack.length) {
+      const p = stack.pop(), x = p % W;
+      d[p * 4 + 3] = 0;
+      if (x > 0) push(p - 1); if (x < W - 1) push(p + 1); if (p >= W) push(p - W); if (p < W * (H - 1)) push(p + W);
+    }
+    return true;
+  }
+  async function shrinkImage(src, maxPx, type) {
+    const img = await loadImg(src);
+    const sc = Math.min(1, maxPx / Math.max(img.width, img.height));
+    if (sc >= 1 && type === 'image/png') return src;
+    const c = document.createElement('canvas'); c.width = Math.round(img.width * sc); c.height = Math.round(img.height * sc);
+    const ctx = c.getContext('2d');
+    if (type === 'image/jpeg') { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height); }
+    ctx.drawImage(img, 0, 0, c.width, c.height);
+    return c.toDataURL(type, 0.9);
+  }
+  async function cleanBackground(src) {
+    const img = await loadImg(src);
+    const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+    const ctx = c.getContext('2d', { willReadFrequently: true }); ctx.drawImage(img, 0, 0);
+    const id = ctx.getImageData(0, 0, c.width, c.height);
+    if (!removeChecker(id.data, c.width, c.height)) return { src, removed: false };
+    ctx.putImageData(id, 0, 0);
+    return { src: c.toDataURL('image/png'), removed: true };
+  }
+  // Pictures uploaded before the checker clean-up existed are cleaned once when the studio opens.
+  async function cleanOldPictures() {
+    if (state.cleanV >= 1) return;
+    let changedAny = false;
+    try {
+      for (const [obj, key] of [[state.look, 'image'], [state, 'logo'], [state, 'cornerLogo']]) {
+        if (!obj[key]) continue;
+        const r = await cleanBackground(obj[key]);
+        if (r.removed) { obj[key] = r.src; changedAny = true; }
+      }
+    } catch (e) { console.warn(e); }
+    state.cleanV = 1;
+    if (changedAny) { markDirty(); syncUI(); renderStage(); scheduleSecondary(); saveNow(true); toast('Removed the gray-and-white checkered pattern from your uploaded pictures.'); }
+  }
+
   async function readLogo(file) {
-    const raw = await readImage(file, 800, 'image/png');
+    const raw = await readImage(file, 4000, 'image/png');
     try {
       const r = await cleanLogo(raw, state.logoCleanup !== false);
       if (r.removed) toast('Background removed from the logo. If it took too much, turn off “Remove logo background” and upload again.');
-      return r.src;
-    } catch (e) { console.warn(e); return raw; }
+      return await shrinkImage(r.src, 800, 'image/png');
+    } catch (e) { console.warn(e); return shrinkImage(raw, 800, 'image/png'); }
   }
 
   async function uploadLogo(e) {
@@ -2474,7 +2550,7 @@
     undoStack.length = 0; redoStack.length = 0; histCurrent = cloneState(state); updateUndoButtons();
     const cp = $('#checkResults'); if (cp) cp.hidden = true;
     renderCategories(); syncUI(); renderList(); switchTab(state.tab || 'design'); renderStage(); scheduleSecondary();
-    loadBrandFont(); scheduleAutoSync();
+    loadBrandFont(); scheduleAutoSync(); cleanOldPictures();
   }
   function switchEvent(id) {
     if (!storageOK) { toast('This window can’t keep several events — open the studio’s web address in Chrome.'); renderEventSelect(); return; }
@@ -2674,7 +2750,15 @@
   }
   async function uploadLookImage(e) {
     const f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f) return;
-    try { historyCheckpoint(); state.look.image = await readImage(f, 1800, 'image/jpeg'); syncUI(); changed('look.image'); toast('Background picture added. Use the “Cover picture” slider so the text stays easy to read.'); }
+    try {
+      historyCheckpoint();
+      const png = /png|webp|gif/i.test(f.type);
+      const full = await readImage(f, 5000, 'image/png');           // full size, so the checker squares are exact
+      const r = await cleanBackground(full);
+      state.look.image = await shrinkImage(r.src, 1800, png || r.removed ? 'image/png' : 'image/jpeg');
+      syncUI(); changed('look.image');
+      toast(r.removed ? 'Background picture added — the gray-and-white checkered pattern in the file was removed.' : 'Background picture added. Use the “Cover picture” slider so the text stays easy to read.');
+    }
     catch (err) { toast('Could not read that image.'); }
   }
   function removeLookImage() { historyCheckpoint(); state.look.image = null; syncUI(); changed('look.image'); }
@@ -4118,6 +4202,7 @@
     setStatus('Ready');
     scheduleAutoSync();
     loadBrandFont();
+    cleanOldPictures();
     if (storageOK) touchIndex(); else renderEventSelect();
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { renderStage(); scheduleSecondary(); });
   }
