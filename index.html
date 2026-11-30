@@ -204,6 +204,11 @@
     .cm.v { width: 0; border-left: .6pt solid #000; margin-left: -.3pt; }
     .cm.h { height: 0; border-top: .6pt solid #000; margin-top: -.3pt; }
     .cm.v.fold { border-left-style: dashed; }
+    .cl { position: absolute; z-index: 4; pointer-events: none; }
+    .cl.v { width: 0; border-left: .35pt solid #6b7280; margin-left: -.175pt; top: 0; bottom: 0; }
+    .cl.h { height: 0; border-top: .35pt solid #6b7280; margin-top: -.175pt; left: 0; right: 0; }
+    .cllabel { position: absolute; z-index: 4; font: 600 6.5pt/1 Inter, system-ui, sans-serif; color: #4b5563; white-space: nowrap; transform: translate(-50%, -100%); pointer-events: none; }
+    .cllabel.r { transform: translate(-100%, -50%) rotate(-90deg); transform-origin: 100% 50%; }
     .cm.h.fold { border-top-style: dashed; }
     .rl-txt { position: absolute; font: 6pt/1.1 Helvetica, Arial, sans-serif; color: #000; white-space: nowrap; transform-origin: 0 0; }
     .tp-box { position: absolute; border: .5pt solid #cbd5e1; }
@@ -790,7 +795,7 @@
           <div class="field"><label>Placement</label>
             <select data-s="print.place"><option value="center">Centered on the page</option><option value="topleft">Top-left at the margin</option></select></div>
           <div class="field"><label>Cut guides</label>
-            <select data-s="print.cut"><option value="marks">Crop marks in the margins</option><option value="outline">Thin outline on each badge</option><option value="both">Crop marks + outline</option><option value="none">None</option></select></div>
+            <select data-s="print.cut"><option value="grid">Cut lines across the sheet + sizes (easiest for a paper trimmer)</option><option value="marks">Crop marks in the margins</option><option value="outline">Thin outline on each badge</option><option value="both">Crop marks + outline</option><option value="none">None</option></select></div>
           <div class="field"><label>Sheet color</label>
             <label class="toggle left"><input type="checkbox" data-s="print.fill"> Fill the sheet with the badge color</label>
             <div class="sub">No white lines if a cut is slightly off. Uses more toner on dark designs.</div></div>
@@ -965,7 +970,7 @@
       look: defaultLook(),
       sameBack: true, lightBack: false, autosave: true, zoom: 'fit', ppi: 96, tab: 'design',
       print: { which: 'all', paper: 'letter', orientation: 'auto', mode: 'duplex', flip: 'side', foldDir: 'side',
-               margin: 0.125, gap: 0, place: 'center', cut: 'marks', start: 1, offX: 0, offY: 0, fX: 0, fY: 0, ruler: true, bleed: true, skipChecklist: false, fill: true, skipCheck: false, printer: '' },
+               margin: 0.125, gap: 0, place: 'center', cut: 'grid', start: 1, offX: 0, offY: 0, fX: 0, fY: 0, ruler: true, bleed: true, skipChecklist: false, fill: true, skipCheck: false, printer: '' },
       badges, activeId: badges[0].id
     };
   }
@@ -2085,8 +2090,36 @@
     });
 
     if ((cut === 'marks' || cut === 'both') && kind !== 'back' && items.length) drawMarks(pg, L, items, markColorFor(fill));
-    if (kind !== 'back') { const R = rulerSpec(L); if (R) drawRuler(pg, R, !!fill); }
+    if (cut === 'grid' && (kind === 'front') && items.length) drawGrid(pg, L, items);
+    if (kind !== 'back') { const R = rulerSpec(L); if (R) drawRuler(pg, R, !!fill || cut === 'grid'); }
     return pg;
+  }
+
+  // Cut lines: full-length lines through every cut edge, plus the badge size printed in the margin
+  // above each column and beside each row (for paper trimmers / a ruler and knife).
+  function gridSpec(L, items) {
+    const xs = new Set(), ys = new Set(), cols = new Map(), rows = new Map();
+    items.forEach(it => {
+      const p = frontPos(L.slots[it.slot]);
+      const x1 = +p.x.toFixed(4), x2 = +(p.x + L.bw).toFixed(4), y1 = +p.y.toFixed(4), y2 = +(p.y + L.bh).toFixed(4);
+      xs.add(x1); xs.add(x2); ys.add(y1); ys.add(y2);
+      cols.set(x1, x2); rows.set(y1, y2);
+    });
+    const top = Math.min(...ys), left = Math.min(...xs);
+    const mm = v => (v * 25.4).toFixed(1).replace(/\.0$/, '');
+    const fmt = v => `${+v.toFixed(3)} in (${mm(v)} mm)`;
+    return {
+      xs: [...xs], ys: [...ys],
+      colLabels: [...cols].map(([a, b]) => ({ x: (a + b) / 2, y: top - 0.07, text: fmt(b - a) })),
+      rowLabels: [...rows].map(([a, b]) => ({ x: left - 0.07, y: (a + b) / 2, text: fmt(b - a) }))
+    };
+  }
+  function drawGrid(pg, L, items) {
+    const g = gridSpec(L, items);
+    g.xs.forEach(x => { const e = div('cl v'); e.style.left = x + 'in'; pg.appendChild(e); });
+    g.ys.forEach(y => { const e = div('cl h'); e.style.top = y + 'in'; pg.appendChild(e); });
+    g.colLabels.forEach(l => { const e = div('cllabel', l.text); e.style.left = l.x + 'in'; e.style.top = l.y + 'in'; pg.appendChild(e); });
+    g.rowLabels.forEach(l => { const e = div('cllabel r', l.text); e.style.left = l.x + 'in'; e.style.top = l.y + 'in'; pg.appendChild(e); });
   }
 
   // Crop marks: short lines in the page margin that line up with every cut (and fold) line.
@@ -2125,7 +2158,7 @@
   ];
   function rulerSpec(L) {
     if (!state.print.ruler) return null;
-    const marks = state.print.cut === 'marks' || state.print.cut === 'both';
+    const marks = state.print.cut === 'marks' || state.print.cut === 'both' || state.print.cut === 'grid';
     const reserve = marks ? 0.34 : 0.06;
     const top = L.y0 - reserve, bottom = L.Ph - (L.y0 + L.gh) - reserve;
     const left = L.x0 - reserve, right = L.Pw - (L.x0 + L.gw) - reserve;
@@ -3417,7 +3450,17 @@
       });
       doc.setLineDashPattern([], 0);
     }
-    if (sp.kind !== 'back') { const R = rulerSpec(L); if (R) pdfRuler(doc, R, !!fill); }
+    if (cut === 'grid' && sp.kind === 'front' && sp.items.length) {
+      const g = gridSpec(L, sp.items);
+      doc.setDrawColor(107, 114, 128); doc.setLineWidth(0.35 / 72); doc.setLineDashPattern([], 0);
+      g.xs.forEach(x => doc.line(x, 0, x, L.Ph));
+      g.ys.forEach(y => doc.line(0, y, L.Pw, y));
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(6.5); doc.setTextColor(75, 85, 99);
+      g.colLabels.forEach(l => doc.text(l.text, l.x, l.y, { align: 'center', baseline: 'bottom' }));
+      g.rowLabels.forEach(l => { const w = doc.getTextWidth(l.text); doc.text(l.text, l.x, l.y + w / 2, { angle: 90, baseline: 'bottom' }); });
+      doc.setTextColor(0, 0, 0);
+    }
+    if (sp.kind !== 'back') { const R = rulerSpec(L); if (R) pdfRuler(doc, R, !!fill || cut === 'grid'); }
   }
 
   // Same alignment test as the printable one, drawn as sharp vector lines in the PDF.
