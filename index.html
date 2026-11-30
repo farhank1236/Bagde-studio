@@ -3681,15 +3681,19 @@
     } else delete f.roleColor;
     return f;
   }
-  function recordsToBadges(records, useQR, tag) {
+  // cols = the columns the file has. A column that is in the file but empty for a person stays empty on the badge
+  // (no Event-settings default is filled in for it).
+  const BLANKABLE = ['title', 'company', 'role', 'access', 'email', 'phone', 'website', 'qrData', 'eventSub'];
+  function recordsToBadges(records, useQR, tag, cols) {
     const base = badgeDefaults();
+    const blank = {};
+    (cols || []).forEach(k => { if (BLANKABLE.includes(k)) blank[k] = ''; });
     return records.map(o => {
       const f = recordFields(o, useQR);
-      const nb = newBadge(Object.assign({}, base, f));
+      const nb = newBadge(Object.assign({}, base, blank, f));
       const R = (nb.role || '').toUpperCase();
-      if (!state.roleColors[R]) state.roleColors[R] = nextCatColor();
-      nb.roleColor = state.roleColors[R];
-      if (state.event.sameSub) nb.eventSub = state.event.sub;
+      if (R) { if (!state.roleColors[R]) state.roleColors[R] = nextCatColor(); nb.roleColor = state.roleColors[R]; }
+      if (state.event.sameSub && !('eventSub' in blank)) nb.eventSub = state.event.sub;
       if (tag) nb.fromSheet = true;
       return nb;
     });
@@ -3697,7 +3701,7 @@
   function rowsToBadges(rows) {
     const text = rows.map(r => r.map(v => /[",\n]/.test(v) ? '"' + String(v).replace(/"/g, '""') + '"' : v).join(',')).join('\n');
     const a = analyzeImport(text, { onlyGoing: false, dedupe: false });
-    return recordsToBadges(a.list, false);
+    return recordsToBadges(a.list, false, false, a.keys);
   }
 
   /* ---------- Google Sheet (or any CSV web link) sync ---------- */
@@ -3767,8 +3771,8 @@
       const f = recordFields(o, sy.useQR && a.hasQR);
       let changed = false, visible = false;
       fields.concat(f.qrData ? ['qrData'] : []).forEach(k => {
-        if (!(k in f) && k !== 'roleColor') return;
-        const nv = k in f ? f[k] : b[k];
+        if (!(k in f) && !BLANKABLE.includes(k)) return;
+        const nv = k in f ? f[k] : '';   // emptied in the sheet → emptied on the badge
         if (String(b[k] == null ? '' : b[k]) !== String(nv == null ? '' : nv)) { b[k] = nv; changed = true; if (VIS.includes(k)) visible = true; }
       });
       if (f.role) b.roleColor = state.roleColors[f.role];
@@ -3776,7 +3780,7 @@
       if (changed) { st.updated++; if (visible && b.printedAt) { delete b.printedAt; st.reprint++; } } else st.same++;
     });
     const newIds = new Set();
-    if (adds.length) { const nb = recordsToBadges(adds, sy.useQR && a.hasQR, true); nb.forEach(b => newIds.add(b.id)); state.badges = state.badges.concat(nb); st.added = nb.length; }
+    if (adds.length) { const nb = recordsToBadges(adds, sy.useQR && a.hasQR, true, a.keys); nb.forEach(b => newIds.add(b.id)); state.badges = state.badges.concat(nb); st.added = nb.length; }
     if (sy.removeMissing) {
       const before = state.badges.length;
       const keep = state.badges.filter(b => !b.fromSheet || matched.has(b.id) || newIds.has(b.id));
@@ -3913,7 +3917,7 @@
       const replace = $('input[name=impMode]:checked', m).value === 'replace';
       historyCheckpoint();
       if (useQR) state.event.qrMode = 'each';
-      const list = recordsToBadges(a.list, useQR);
+      const list = recordsToBadges(a.list, useQR, false, a.keys);
       state.badges = replace ? list : state.badges.concat(list);
       state.activeId = list[0].id;
       closeModal(true); renderCategories(); afterOrderChange(); renderStage(); syncUI();
